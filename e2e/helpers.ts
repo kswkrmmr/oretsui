@@ -37,3 +37,10 @@ export async function finishWalk(page: Page) {
   await page.getByRole("button", { name: "終了" }).click();
   await page.getByRole("button", { name: "ここで終わる" }).click();
 }
+
+/** マイページを開いて体重を入れ、地図に戻る（#99） */
+export async function setWeight(page: Page, weight: string) {
+  await page.getByRole("button", { name: "マイページ" }).click();
+  await page.getByLabel("体重").fill(weight);
+  await page.getByRole("button", { name: "閉じる" }).click();
+}

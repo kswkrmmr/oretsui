@@ -12,12 +12,14 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Aniki } from "@/components/Aniki";
 import { ConditionSheet } from "@/components/ConditionSheet";
+import { MyPage } from "@/components/MyPage";
 import { useLoopRoute, type LoopRouteState } from "@/hooks/useLoopRoute";
 import { useDeviceHeading } from "@/hooks/useDeviceHeading";
 import { useStartPoint } from "@/hooks/useStartPoint";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { useWalk, type WalkRecord, type WalkState } from "@/hooks/useWalk";
 import { useWeight } from "@/hooks/useWeight";
+import { useWalkHistory } from "@/hooks/useWalkHistory";
 import { requestReturnRoute } from "@/lib/route-request";
 import { closerAhead } from "@/lib/return-walk";
 import { walkingCalories } from "@/lib/calories";
@@ -57,6 +59,9 @@ export function MapView({ apiKey }: Props) {
   const { state: route, generate, retry, another } = useLoopRoute();
   // 消費カロリーの計算に使う体重（#89）
   const weight = useWeight();
+  // 散歩の記録と、マイページを開いているか（#99）
+  const history = useWalkHistory();
+  const [showMyPage, setShowMyPage] = useState(false);
   // ルートを作ったら条件を隠し、「条件を変える」で戻す。失敗したときは条件も見せる
   const [showConditions, setShowConditions] = useState(true);
   const collapsed =
@@ -231,6 +236,36 @@ export function MapView({ apiKey }: Props) {
               )}
             </Map>
           </APIProvider>
+          {/* マイページを開くボタン（#99）。散歩中は押し間違えないよう出さない */}
+          {!walking && (
+            <button
+              type="button"
+              aria-label="マイページ"
+              onClick={() => setShowMyPage(true)}
+              className="absolute top-[max(0.5rem,env(safe-area-inset-top))] left-4 flex h-12 w-12 items-center justify-center rounded-full bg-white text-neutral-700 shadow-lg active:bg-neutral-100"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-6 w-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+              </svg>
+            </button>
+          )}
+          {showMyPage && !walking && (
+            <MyPage
+              weightInput={weight.input}
+              onWeightChange={weight.change}
+              walks={history.walks}
+              onRemove={history.remove}
+              onClose={() => setShowMyPage(false)}
+            />
+          )}
           {state.showNotice && (
             <p
               role="status"
@@ -340,7 +375,22 @@ export function MapView({ apiKey }: Props) {
                       setEndMenu(false);
                       setPendingHome(null);
                       setHomewardStatus("idle");
-                      setLastWalk(walk.stop());
+                      const record = walk.stop();
+                      setLastWalk(record);
+                      // 終了した散歩はすべて記録に残す。kcal は今の体重で計算して保存する（#99）
+                      if (record) {
+                        const endedAt = Date.now();
+                        history.add({
+                          id: String(endedAt),
+                          endedAt,
+                          ...record,
+                          kcal: walkingCalories(
+                            weight.weight,
+                            record.meters,
+                            routeSpeed,
+                          ),
+                        });
+                      }
                     }}
                     onOpenEndMenu={() => setEndMenu(true)}
                     onCloseEndMenu={() => setEndMenu(false)}
@@ -360,8 +410,6 @@ export function MapView({ apiKey }: Props) {
                     }}
                   />
                 }
-                weightInput={weight.input}
-                onWeightChange={weight.change}
                 onGenerate={(meters, speed) => {
                   setRouteSpeed(speed);
                   setLastWalk(null);
