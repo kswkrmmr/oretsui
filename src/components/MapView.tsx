@@ -23,6 +23,7 @@ import { useWalkHistory } from "@/hooks/useWalkHistory";
 import { requestReturnRoute } from "@/lib/route-request";
 import { closerAhead } from "@/lib/return-walk";
 import { walkingCalories } from "@/lib/calories";
+import { isFirstWalkOfDay } from "@/lib/stamp-calendar";
 import { formatDistance, formatDuration, formatElapsed } from "@/lib/format";
 import {
   LONG_PRESS_MS,
@@ -96,6 +97,8 @@ export function MapView({ apiKey }: Props) {
   // 終了したときの記録（#68）。まとめと「おつかれ」は、次の操作まで出しておく
   const [lastWalk, setLastWalk] = useState<WalkRecord | null>(null);
   const finished = lastWalk !== null;
+  // その日最初の散歩を終えて、スタンプを押したか（#90）
+  const [newStamp, setNewStamp] = useState(false);
   // 途中で切り上げて帰る（#93）。「終了」で出す選択肢と、帰り道を作っているかどうか
   const [endMenu, setEndMenu] = useState(false);
   const [homewardStatus, setHomewardStatus] = useState<
@@ -363,6 +366,7 @@ export function MapView({ apiKey }: Props) {
                     lastWalk={
                       finished && route.status === "done" ? lastWalk : null
                     }
+                    newStamp={newStamp}
                     onStartWalk={() => {
                       setLastWalk(null);
                       setFollowing(true);
@@ -377,9 +381,14 @@ export function MapView({ apiKey }: Props) {
                       setHomewardStatus("idle");
                       const record = walk.stop();
                       setLastWalk(record);
+                      const endedAt = Date.now();
+                      // その日最初の散歩なら、まとめでスタンプを知らせる（#90）
+                      setNewStamp(
+                        record !== null &&
+                          isFirstWalkOfDay(history.walks, new Date(endedAt)),
+                      );
                       // 終了した散歩はすべて記録に残す。kcal は今の体重で計算して保存する（#99）
                       if (record) {
-                        const endedAt = Date.now();
                         history.add({
                           id: String(endedAt),
                           endedAt,
@@ -508,6 +517,7 @@ function RouteStatus({
   startedAt,
   headingNotice,
   lastWalk,
+  newStamp,
   onStartWalk,
   onStopWalk,
   onOpenEndMenu,
@@ -535,6 +545,8 @@ function RouteStatus({
   startedAt: number | null;
   headingNotice: boolean;
   lastWalk: WalkRecord | null;
+  /** その日最初の散歩を終えて、スタンプを押したか（#90） */
+  newStamp: boolean;
   onStartWalk: () => void;
   onStopWalk: () => void;
   onOpenEndMenu: () => void;
@@ -643,11 +655,18 @@ function RouteStatus({
     const calories =
       lastWalk && walkingCalories(weight, lastWalk.meters, speed);
     const walkSummary = lastWalk && (
-      <p data-testid="walk-summary" className="text-center text-sm font-bold">
-        今日の散歩 {formatDuration(lastWalk.seconds)}・
-        {formatDistance(lastWalk.meters)}
-        {calories !== null && `・約 ${calories} kcal`}
-      </p>
+      <>
+        <p data-testid="walk-summary" className="text-center text-sm font-bold">
+          今日の散歩 {formatDuration(lastWalk.seconds)}・
+          {formatDistance(lastWalk.meters)}
+          {calories !== null && `・約 ${calories} kcal`}
+        </p>
+        {newStamp && (
+          <p data-testid="stamp-notice" className="text-center text-sm">
+            今日のスタンプを押したぞ
+          </p>
+        )}
+      </>
     );
     if (!collapsed)
       return (
