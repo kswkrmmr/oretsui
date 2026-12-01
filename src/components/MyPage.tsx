@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { StampCalendar } from "@/components/StampCalendar";
 import { formatDistance, formatDuration } from "@/lib/format";
 import {
   monthWalks,
@@ -76,6 +77,9 @@ export function MyPage({
       <p className="mt-1 text-xs text-neutral-600">
         消費カロリーの計算に使います。この端末の中にだけ保存します
       </p>
+
+      {/* 体重の下、合計の上に、散歩した日のスタンプ（#90） */}
+      <StampCalendar walks={walks} />
 
       <div className="mt-4 grid grid-cols-2 gap-2">
         <TotalCard
