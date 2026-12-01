@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { finishWalk, moveDuringWalk, startWalk } from "./helpers";
+import { finishWalk, moveDuringWalk, setWeight, startWalk } from "./helpers";
 
 // 消費カロリー（#89）。体重を入れたときだけ、散歩中とまとめに出す
 const HERE = { latitude: 35.6895, longitude: 139.6917 };
@@ -29,6 +29,8 @@ test("体重の欄は数字のキーボードが出て、タップしやすい�
   page,
 }) => {
   await page.goto("/");
+  // 体重の欄はマイページにある（#99）
+  await page.getByRole("button", { name: "マイページ" }).click();
   const weight = page.getByLabel("体重");
   await expect(weight).toHaveAttribute("inputmode", "numeric");
   const box = await weight.boundingBox();
@@ -37,8 +39,9 @@ test("体重の欄は数字のキーボードが出て、タップしやすい�
 
 test("入れた体重は保存され、開き直しても残っている", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("体重").fill("60");
+  await setWeight(page, "60");
   await page.reload();
+  await page.getByRole("button", { name: "マイページ" }).click();
   await expect(page.getByLabel("体重")).toHaveValue("60");
 });
 
@@ -47,7 +50,7 @@ test("体重を入れて散歩すると、散歩中とまとめに消費カロ�
   context,
 }) => {
   await page.goto("/");
-  await page.getByLabel("体重").fill("60");
+  await setWeight(page, "60");
   await page.getByRole("button", { name: "ルートを作る" }).click();
   await startWalk(page);
   const calories = page.getByTestId("walk-calories");
@@ -80,7 +83,7 @@ test("体重を入れていないと、消費カロリーは出ない", async ({
 
 test("範囲外の体重では、消費カロリーは出ない", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("体重").fill("300");
+  await setWeight(page, "300");
   await page.getByRole("button", { name: "ルートを作る" }).click();
   await startWalk(page);
   await expect(page.getByTestId("walk-calories")).toHaveCount(0);
