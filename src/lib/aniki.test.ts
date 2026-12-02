@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  arrivedWalkTalk,
   ALMOST_M,
   ANIKI_LINES,
   anikiFace,
@@ -149,6 +150,9 @@ describe("ANIKI_LINES", () => {
       closerAhead: ["このまま進んだほうが近いぞ"],
       // 目的地へまっすぐ行くしかないとき（#91）
       direct: ["寄り道する時間はないな。まっすぐ行くぞ"],
+      // 目的地に着いたとき・まっすぐ行くとき（#105）
+      arrived: ["着いたぞ！"],
+      straight: ["よし、まっすぐ行くぞ"],
     });
   });
 });
@@ -509,5 +513,20 @@ describe("目的地へまっすぐ行くしかないとき（#91）", () => {
       "寄り道する時間はないな。まっすぐ行くぞ",
     ]);
     expect(anikiFace("direct")).toBe("fired-up");
+  });
+});
+
+describe("目的地に着いたとき・まっすぐ行くとき（#105）", () => {
+  it("着いたら「着いたぞ！」を笑顔で言い、そのあとは言い続ける（番号も変えない）", () => {
+    const talk = arrivedWalkTalk(startWalkTalk(), 500);
+    expect(talk).toMatchObject({ scene: "arrived", id: 1, saidAt: 500 });
+    expect(arrivedWalkTalk(talk, 600)).toBe(talk);
+    expect(anikiFace("arrived")).toBe("smile");
+  });
+
+  it("まっすぐ行くときは「よし、まっすぐ行くぞ」。帰り道と同じく距離は数え直す", () => {
+    const talk = homewardWalkTalk(startWalkTalk(), "straight");
+    expect(talk).toMatchObject({ scene: "straight", id: 1, saidAt: 0 });
+    expect(anikiFace("straight")).toBe("fired-up");
   });
 });

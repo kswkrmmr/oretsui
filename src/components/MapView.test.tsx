@@ -688,6 +688,75 @@ describe("MapView", () => {
     });
   });
 
+  describe("目的地に着いたとき・まっすぐ行くとき（#105）", () => {
+    // 今いる場所から目的地（TAPPED）へまっすぐ行くルート
+    const STRAIGHT = {
+      distanceMeters: 1500,
+      durationSeconds: 1200,
+      encodedPolyline: POLYLINE,
+    };
+
+    async function startGoalWalk(straight: () => Response) {
+      fetchMock.mockImplementation(async (url) =>
+        url === "/api/return" ? straight() : routeResponse(),
+      );
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      mapEvent("onContextmenu");
+      await generateRoute();
+      fireEvent.click(screen.getByRole("button", { name: "出発" }));
+    }
+
+    it("目的地から 30m 以内に来ると「着いたぞ！」と言い、散歩は続く。離れても言い続ける", async () => {
+      await startGoalWalk(() => Response.json(STRAIGHT));
+      move({ lat: TAPPED.lat - 0.0002, lng: TAPPED.lng });
+      expect(screen.getByTestId("aniki-line")).toHaveTextContent("着いたぞ！");
+      expect(screen.getByTestId("walk-progress")).toBeInTheDocument();
+      move(HERE);
+      expect(screen.getByTestId("aniki-line")).toHaveTextContent("着いたぞ！");
+    });
+
+    it("「終了」で「目的地へまっすぐ行く」が出て、押すと今いる場所から目的地へのルートに差し替える", async () => {
+      await startGoalWalk(() => Response.json(STRAIGHT));
+      move(HERE);
+      fireEvent.click(screen.getByRole("button", { name: "終了" }));
+      expect(
+        screen.queryByRole("button", { name: "出発点まで帰る" }),
+      ).not.toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "目的地へまっすぐ行く" }),
+        );
+      });
+      const [url, init] = fetchMock.mock.lastCall!;
+      expect(url).toBe("/api/return");
+      expect(JSON.parse(init!.body as string)).toEqual({
+        from: HERE,
+        to: TAPPED,
+      });
+      expect(screen.getByTestId("aniki-line")).toHaveTextContent(
+        "よし、まっすぐ行くぞ",
+      );
+      expect(screen.getByTestId("walk-progress")).toHaveTextContent(/\/ 残り/);
+    });
+
+    it("ルートを作れなかったら「ルートを作れませんでした」と再試行を出し、元のルートのまま続ける", async () => {
+      await startGoalWalk(() => Response.json({ error: "x" }, { status: 502 }));
+      fireEvent.click(screen.getByRole("button", { name: "終了" }));
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "目的地へまっすぐ行く" }),
+        );
+      });
+      expect(screen.getByText("ルートを作れませんでした")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "再試行" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("walk-progress")).toBeInTheDocument();
+    });
+  });
+
   // iOS は長押しで contextmenu を出さないため、指の押し続けを自前で判定する
   describe("指での長押し", () => {
     // 地図の (250, 380) は、中心 (200, 400) から右に50・上に20。ズーム0なので北緯50度・東経150度
