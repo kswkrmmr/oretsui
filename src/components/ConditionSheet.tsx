@@ -25,7 +25,15 @@ type Props = {
   collapsed?: boolean;
   /** シートの上部に出す、作ったルートの情報やエラー */
   status?: React.ReactNode;
+  /** 周回（loop）か、目的地へ向かう（destination）か（#91） */
+  mode?: RouteMode;
+  onModeChange?: (mode: RouteMode) => void;
+  /** 「ルートを作る」の上に出す案内（目的地を選んでいないときなど） */
+  hint?: string;
 };
+
+/** ルートの種類（#91）。「ぐるっと回る」か「目的地へ」 */
+export type RouteMode = "loop" | "destination";
 
 /** 画面下の、散歩の条件を選ぶシート */
 export function ConditionSheet({
@@ -33,6 +41,9 @@ export function ConditionSheet({
   onGenerate,
   collapsed = false,
   status,
+  mode = "loop",
+  onModeChange,
+  hint,
 }: Props) {
   const [conditions, setConditions] = useState(INITIAL_CONDITIONS);
   const update = (change: Partial<WalkConditions>) =>
@@ -47,7 +58,19 @@ export function ConditionSheet({
       {status}
       {!collapsed && (
         <>
+          {/* 周回か目的地へか（#91）と、時間か距離か。シートを高くしないよう1行に並べる */}
           <ChoiceRow>
+            <Choice
+              label="ぐるっと"
+              selected={mode === "loop"}
+              onSelect={() => onModeChange?.("loop")}
+            />
+            <Choice
+              label="目的地へ"
+              selected={mode === "destination"}
+              onSelect={() => onModeChange?.("destination")}
+            />
+            <span aria-hidden="true" className="w-px shrink-0 bg-neutral-300" />
             <Choice
               label="時間"
               selected={conditions.mode === "time"}
@@ -96,6 +119,11 @@ export function ConditionSheet({
             </ChoiceRow>
           )}
 
+          {hint && (
+            <p role="status" className="text-center text-sm text-neutral-600">
+              {hint}
+            </p>
+          )}
           {/* シートを低く保ち地図を隠しすぎないよう、距離の表示とボタンを1行に並べる。体重はマイページで入れる（#99） */}
           <div className="flex items-center gap-3">
             <p className="text-xs leading-tight">

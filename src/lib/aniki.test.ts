@@ -147,6 +147,8 @@ describe("ANIKI_LINES", () => {
       homeward: ["今日はここまでにしとくか。帰り道は任せな"],
       // 元のルートの残りのほうが近いとき（#96）
       closerAhead: ["このまま進んだほうが近いぞ"],
+      // 目的地へまっすぐ行くしかないとき（#91）
+      direct: ["寄り道する時間はないな。まっすぐ行くぞ"],
     });
   });
 });
@@ -488,5 +490,24 @@ describe("元のルートの残りのほうが近いとき（#96）", () => {
   it("「このまま進んだほうが近いぞ」と、燃えている表情で言う", () => {
     expect(ANIKI_LINES.closerAhead).toEqual(["このまま進んだほうが近いぞ"]);
     expect(anikiFace("closerAhead")).toBe("fired-up");
+  });
+});
+
+describe("目的地へまっすぐ行くしかないとき（#91）", () => {
+  it("長さのずれより先に「寄り道する時間はないな。まっすぐ行くぞ」の場面になる", () => {
+    const base: AnikiInput = {
+      hasStart: true,
+      routeStatus: "done",
+      another: false,
+      fit: "longer",
+      direct: true,
+    };
+    expect(anikiScene(base)).toBe("direct");
+    expect(anikiScene({ ...base, another: true })).toBe("direct");
+    expect(anikiScene({ ...base, direct: false })).toBe("longer");
+    expect(ANIKI_LINES.direct).toEqual([
+      "寄り道する時間はないな。まっすぐ行くぞ",
+    ]);
+    expect(anikiFace("direct")).toBe("fired-up");
   });
 });

@@ -11,7 +11,13 @@ export type LoopRouteState =
   | { status: "error" }
   | { status: "done"; route: LoopRouteResponse };
 
-type RouteRequest = { start: LatLng; meters: number; rotation: number };
+type RouteRequest = {
+  start: LatLng;
+  meters: number;
+  rotation: number;
+  /** 目的地（#91）。なければ周回ルート */
+  destination?: LatLng;
+};
 
 /**
  * ルートを作る。失敗したら同じ条件で再試行でき、
@@ -32,6 +38,7 @@ export function useLoopRoute() {
         request.start,
         request.meters,
         request.rotation,
+        request.destination,
       );
       if (id === requestId.current) setState({ status: "done", route });
     } catch {
@@ -40,8 +47,13 @@ export function useLoopRoute() {
   }, []);
 
   const generate = useCallback(
-    (start: LatLng, meters: number) =>
-      run({ start, meters, rotation: initialRotation(Math.random()) }),
+    (start: LatLng, meters: number, destination?: LatLng) =>
+      run({
+        start,
+        meters,
+        rotation: initialRotation(Math.random()),
+        destination,
+      }),
     [run],
   );
 
@@ -50,7 +62,7 @@ export function useLoopRoute() {
     if (lastRequest.current) void run(lastRequest.current);
   }, [run]);
 
-  /** 同じ出発点・距離で、回転角をずらして違うルートを作る */
+  /** 同じ出発点・距離（・目的地）で、回転角をずらして違うルートを作る */
   const another = useCallback(() => {
     const last = lastRequest.current;
     if (!last) return;

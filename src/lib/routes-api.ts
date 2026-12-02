@@ -51,6 +51,17 @@ export function computeWalkingRouteTo(
   return computeRoute(apiKey, from, to, [], fetchImpl);
 }
 
+/** from から to まで、経由地を回る片道の徒歩ルートを取得する（目的地への寄り道。#91）。サーバー側からだけ呼ぶ */
+export function computeWalkingRouteVia(
+  apiKey: string,
+  from: LatLng,
+  to: LatLng,
+  waypoints: LatLng[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<RouteResult | null> {
+  return computeRoute(apiKey, from, to, waypoints, fetchImpl);
+}
+
 async function computeRoute(
   apiKey: string,
   origin: LatLng,
