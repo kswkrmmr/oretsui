@@ -58,10 +58,10 @@ export function ConditionSheet({
       {status}
       {!collapsed && (
         <>
-          {/* 周回か、目的地へ向かうか（#91） */}
+          {/* 周回か目的地へか（#91）と、時間か距離か。シートを高くしないよう1行に並べる */}
           <ChoiceRow>
             <Choice
-              label="ぐるっと回る"
+              label="ぐるっと"
               selected={mode === "loop"}
               onSelect={() => onModeChange?.("loop")}
             />
@@ -70,8 +70,7 @@ export function ConditionSheet({
               selected={mode === "destination"}
               onSelect={() => onModeChange?.("destination")}
             />
-          </ChoiceRow>
-          <ChoiceRow>
+            <span aria-hidden="true" className="w-px shrink-0 bg-neutral-300" />
             <Choice
               label="時間"
               selected={conditions.mode === "time"}

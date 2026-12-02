@@ -10,20 +10,20 @@ test.beforeEach(async ({ page, context }) => {
   await context.setGeolocation(HERE);
 });
 
-test("条件シートの一番上で「目的地へ」に切り替えると、目的地を選ぶまで「ルートを作る」を押せず案内が出る", async ({
+test("条件シートの一番上の行（「時間／距離」と同じ行）で「目的地へ」に切り替えると、目的地を選ぶまで「ルートを作る」を押せず案内が出る", async ({
   page,
 }) => {
   await page.goto("/");
   const sheet = page.getByRole("region", { name: "散歩の条件" });
-  const loop = sheet.getByRole("button", { name: "ぐるっと回る" });
+  const loop = sheet.getByRole("button", { name: "ぐるっと" });
   const toGoal = sheet.getByRole("button", { name: "目的地へ" });
   const generate = sheet.getByRole("button", { name: "ルートを作る" });
   await expect(loop).toHaveAttribute("aria-pressed", "true");
-  // 一番上の行にある（「時間」より上）
+  // 「時間」と同じ一番上の行にあり、シートを高くしない
   const timeY = (await sheet
     .getByRole("button", { name: "時間" })
     .boundingBox())!.y;
-  expect((await toGoal.boundingBox())!.y).toBeLessThan(timeY);
+  expect((await toGoal.boundingBox())!.y).toBe(timeY);
   expect((await toGoal.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect(generate).toBeEnabled();
 
@@ -32,7 +32,7 @@ test("条件シートの一番上で「目的地へ」に切り替えると、�
   await expect(generate).toBeDisabled();
   await expect(sheet).toContainText("地図を長押しして目的地を選んでください");
 
-  // 「ぐるっと回る」に戻すと、今までどおり作れる
+  // 「ぐるっと」に戻すと、今までどおり作れる
   await loop.click();
   await expect(generate).toBeEnabled();
   await expect(sheet).not.toContainText(

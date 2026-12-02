@@ -613,9 +613,10 @@ describe("MapView", () => {
     it("「目的地へ」では目的地を選ぶまで「ルートを作る」を押せず、案内を出す", () => {
       render(<MapView apiKey="test-key" />);
       succeed();
-      expect(
-        screen.getByRole("button", { name: "ぐるっと回る" }),
-      ).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "ぐるっと" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
       expect(
         screen.getByRole("button", { name: "ルートを作る" }),
@@ -640,13 +641,13 @@ describe("MapView", () => {
       expect(requestBody()).toMatchObject({ start: HERE, destination: TAPPED });
     });
 
-    it("「ぐるっと回る」に戻すと、長押しは出発点になり、目的地なしで頼む", async () => {
+    it("「ぐるっと」に戻すと、長押しは出発点になり、目的地なしで頼む", async () => {
       fetchMock.mockResolvedValue(routeResponse());
       render(<MapView apiKey="test-key" />);
       succeed();
       fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
       mapEvent("onContextmenu");
-      fireEvent.click(screen.getByRole("button", { name: "ぐるっと回る" }));
+      fireEvent.click(screen.getByRole("button", { name: "ぐるっと" }));
       expect(container()).not.toHaveAttribute("data-goal-lat");
       await generateRoute();
       expect(requestBody().destination).toBeUndefined();
