@@ -90,7 +90,7 @@ export function MapView({ apiKey }: Props) {
     () => decodePolyline(encodedPolyline),
     [encodedPolyline],
   );
-  const walk = useWalk(path, routeGoal !== null);
+  const walk = useWalk(path, routeGoal);
   const walking = walk.state.status !== "idle";
   const homeward = walk.state.status === "walking" ? walk.state.homeward : null;
   // 散歩中の地図の向き（#69）。出発したら「向いている方角が上」、ボタンで「北が上」と切り替える
@@ -123,15 +123,20 @@ export function MapView({ apiKey }: Props) {
   >("idle");
   // 元のルートの残りのほうが近いとき、選んでもらうまで取っておく帰り道（#96）
   const [pendingHome, setPendingHome] = useState<LatLng[] | null>(null);
+  // 目的地へ向かう散歩では、「出発点まで帰る」の代わりに「目的地へまっすぐ行く」（#105）
   const goHome = async () => {
     const from = walkPosition ?? state.current;
+    const to = routeGoal ?? start?.position;
     setEndMenu(false);
-    if (!from || !start) return setHomewardStatus("error");
+    if (!from || !to) return setHomewardStatus("error");
     setHomewardStatus("loading");
     try {
-      const route = await requestReturnRoute(from, start.position);
+      const route = await requestReturnRoute(from, to);
       const homePath = decodePolyline(route.encodedPolyline);
-      if (closerAhead(walk.total - walk.activeWalked, route.distanceMeters))
+      if (routeGoal) walk.goHome(homePath, "straight");
+      else if (
+        closerAhead(walk.total - walk.activeWalked, route.distanceMeters)
+      )
         setPendingHome(homePath);
       else walk.goHome(homePath);
       setHomewardStatus("idle");
@@ -146,7 +151,9 @@ export function MapView({ apiKey }: Props) {
         : homewardStatus === "loading"
           ? "homewardSearching"
           : homewardStatus === "error"
-            ? "homewardFailed"
+            ? routeGoal
+              ? "failed"
+              : "homewardFailed"
             : walk.state.talk.scene
       : walk.state.status === "unavailable"
         ? "lost"
@@ -394,6 +401,7 @@ export function MapView({ apiKey }: Props) {
                     homeward={homeward !== null}
                     endMenu={endMenu}
                     homewardFailed={homewardStatus === "error"}
+                    toGoal={routeGoal !== null}
                     closerAhead={pendingHome !== null}
                     onKeepGoing={() => setPendingHome(null)}
                     onGoHomeAnyway={() => {
@@ -567,6 +575,7 @@ function RouteStatus({
   homeward,
   endMenu,
   homewardFailed,
+  toGoal,
   closerAhead,
   onKeepGoing,
   onGoHomeAnyway,
@@ -588,6 +597,8 @@ function RouteStatus({
   state: LoopRouteState;
   collapsed: boolean;
   walk: WalkState;
+  /** 目的地へ向かう散歩か（#105）。終わり方の選択肢と、ルートを作れなかったときの文言を変える */
+  toGoal: boolean;
   /** 残りの距離（m）。帰っているときは帰り道の残り（#93） */
   remaining: number;
   homeward: boolean;
@@ -634,7 +645,7 @@ function RouteStatus({
           <p data-testid="walk-progress" className="text-center text-sm">
             歩いた{" "}
             <strong className="text-base">{formatDistance(walk.walked)}</strong>{" "}
-            / {homeward ? "帰り道の残り" : "残り"}{" "}
+            / {homeward && !toGoal ? "帰り道の残り" : "残り"}{" "}
             <strong className="text-base">{formatDistance(remaining)}</strong>
           </p>
         ) : (
@@ -655,7 +666,7 @@ function RouteStatus({
         {homewardFailed && (
           <div className="flex items-center gap-3">
             <p role="alert" className="flex-1 text-sm text-red-700">
-              帰り道を作れませんでした
+              {toGoal ? "ルートを作れませんでした" : "帰り道を作れませんでした"}
             </p>
             <button
               type="button"
@@ -674,11 +685,13 @@ function RouteStatus({
             </WalkButton>
           </>
         ) : endMenu ? (
-          // 終わり方を選ぶ（#93）。帰っているときは「出発点まで帰る」を出さない
+          // 終わり方を選ぶ（#93）。帰っているときは「出発点まで帰る」を出さない。目的地へ向かうときは「目的地へまっすぐ行く」（#105）
           <>
             <WalkButton onClick={onStopWalk}>ここで終わる</WalkButton>
             {walk.status === "walking" && !homeward && (
-              <WalkButton onClick={onGoHome}>出発点まで帰る</WalkButton>
+              <WalkButton onClick={onGoHome}>
+                {toGoal ? "目的地へまっすぐ行く" : "出発点まで帰る"}
+              </WalkButton>
             )}
             <WalkButton onClick={onCloseEndMenu}>やめる</WalkButton>
           </>

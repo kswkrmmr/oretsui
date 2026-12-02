@@ -3,6 +3,7 @@ import {
   bearingBetween,
   detourWaypoint,
   findDestinationRoute,
+  isArrived,
   type FetchRouteTo,
 } from "./destination-route";
 import { distanceBetween, MAX_ATTEMPTS, ROAD_FACTOR } from "./loop-route";
@@ -98,5 +99,18 @@ describe("目的地への寄り道ルート", () => {
       waypoints.length === 0 ? fakeRoute(o, g, waypoints) : null;
     const result = await findDestinationRoute(START, GOAL, 3000, 0, fetchRoute);
     expect(result!.direct).toBe(true);
+  });
+});
+
+describe("目的地に着いたか（#105）", () => {
+  it("目的地から 30m 以内なら着いた", () => {
+    // 北へ約 22m・約 33m
+    expect(isArrived({ lat: GOAL.lat - 0.0002, lng: GOAL.lng }, GOAL)).toBe(
+      true,
+    );
+    expect(isArrived({ lat: GOAL.lat - 0.0003, lng: GOAL.lng }, GOAL)).toBe(
+      false,
+    );
+    expect(isArrived(GOAL, GOAL)).toBe(true);
   });
 });

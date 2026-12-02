@@ -122,3 +122,11 @@ export async function findDestinationRoute(
   }
   return best ?? direct;
 }
+
+/** 目的地からこの距離（m）以内に入ったら、着いたとみなす（#105） */
+export const ARRIVE_M = 30;
+
+/** 目的地に着いたか（#105） */
+export function isArrived(position: LatLng, goal: LatLng): boolean {
+  return distanceBetween(position, goal) <= ARRIVE_M;
+}

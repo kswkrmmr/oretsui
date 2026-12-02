@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  arrivedWalkTalk,
   homewardWalkTalk,
   nextWalkTalk,
   reversedWalkTalk,
@@ -26,6 +27,7 @@ import {
   distanceToRoute,
 } from "@/lib/walk-progress";
 import { appendTrackPoint } from "@/lib/walk-track";
+import { isArrived } from "@/lib/destination-route";
 
 export type WalkState =
   | { status: "idle" }
@@ -58,9 +60,11 @@ const WATCH_OPTIONS: PositionOptions = {
 
 /**
  * 散歩中モード。「出発」で現在地を追いかけ、ルート上の進み具合を出す。
- * oneWay は目的地へ向かう片道のルート（#91）。逆回りにならないので、向きの判定をしない
+ * goal は目的地へ向かう片道のルートの目的地（#91）。逆回りにならないので向きの判定をせず、
+ * 目的地の近くに来たら兄貴が「着いたぞ！」と言う（#105）
  */
-export function useWalk(path: LatLng[], oneWay = false) {
+export function useWalk(path: LatLng[], goal: LatLng | null = null) {
+  const oneWay = goal !== null;
   const [state, setState] = useState<WalkState>({ status: "idle" });
   const watchId = useRef<number | null>(null);
   const total = cumulativeDistances(path).at(-1) ?? 0;
@@ -117,57 +121,12 @@ export function useWalk(path: LatLng[], oneWay = false) {
         track.current = appendTrackPoint(track.current, position);
         setState((previous) => {
           if (previous.status !== "walking") return previous;
-          // 帰り道では、進み具合・外れ・兄貴の一言を帰り道に対して数える。歩いた距離は通算（#93）
-          if (previous.homeward) {
-            const { walk: homeward, offRouteCount } = nextReturnWalk(
-              previous.homeward,
-              position,
-              coords.accuracy,
-              previous.offRouteCount,
-            );
-            return {
-              ...previous,
-              position,
-              walked: homeward.baseWalked + homeward.walked,
-              offRouteCount,
-              talk: nextWalkTalk(previous.talk, {
-                walked: homeward.walked,
-                total: homeward.total,
-                offRouteCount,
-              }),
-              updates: previous.updates + 1,
-              homeward,
-            };
-          }
-          const { state: direction, switched } = nextWalkDirection(
-            previous.direction,
-            path,
-            position,
-          );
-          const walked = direction.walked;
-          const offRouteCount = countOffRoute(
-            previous.offRouteCount,
-            distanceToRoute(path, position),
-            // GPS の精度に合わせて外れの基準を変える（#53）
-            coords.accuracy,
-          );
-          return {
-            status: "walking",
-            position,
-            walked,
-            offRouteCount,
-            // 逆回りに切り替えたときは、兄貴がそのことを言う
-            talk: switched
-              ? reversedWalkTalk(previous.talk, walked)
-              : nextWalkTalk(previous.talk, {
-                  walked,
-                  total: length,
-                  offRouteCount,
-                }),
-            direction,
-            updates: previous.updates + 1,
-            homeward: null,
-          };
+          const next = nextWalking(previous, position, coords.accuracy);
+          // 目的地に着いたら、その散歩の間は「着いたぞ！」と言い続ける（#105）
+          return goal &&
+            (previous.talk.scene === "arrived" || isArrived(position, goal))
+            ? { ...next, talk: arrivedWalkTalk(previous.talk, next.walked) }
+            : next;
         });
       },
       // 許可がないときだけ止める。タイムアウトや一時的な取得不能は、次の位置を待つ
@@ -177,21 +136,86 @@ export function useWalk(path: LatLng[], oneWay = false) {
       },
       WATCH_OPTIONS,
     );
-  }, [path, oneWay]);
 
-  /** 途中で切り上げて、帰り道を歩き始める（#93） */
-  const goHome = useCallback((homePath: LatLng[]) => {
-    setState((previous) =>
-      previous.status === "walking"
-        ? {
-            ...previous,
-            offRouteCount: 0,
-            talk: homewardWalkTalk(previous.talk),
-            homeward: startReturnWalk(homePath, previous.walked),
-          }
-        : previous,
-    );
-  }, []);
+    /** 届いた位置から、散歩中の次の状態を決める */
+    function nextWalking(
+      previous: Extract<WalkState, { status: "walking" }>,
+      position: LatLng,
+      accuracy: number,
+    ): Extract<WalkState, { status: "walking" }> {
+      // 帰り道では、進み具合・外れ・兄貴の一言を帰り道に対して数える。歩いた距離は通算（#93）
+      if (previous.homeward) {
+        const { walk: homeward, offRouteCount } = nextReturnWalk(
+          previous.homeward,
+          position,
+          accuracy,
+          previous.offRouteCount,
+        );
+        return {
+          ...previous,
+          position,
+          walked: homeward.baseWalked + homeward.walked,
+          offRouteCount,
+          talk: nextWalkTalk(previous.talk, {
+            walked: homeward.walked,
+            total: homeward.total,
+            offRouteCount,
+          }),
+          updates: previous.updates + 1,
+          homeward,
+        };
+      }
+      const { state: direction, switched } = nextWalkDirection(
+        previous.direction,
+        path,
+        position,
+      );
+      const walked = direction.walked;
+      const offRouteCount = countOffRoute(
+        previous.offRouteCount,
+        distanceToRoute(path, position),
+        // GPS の精度に合わせて外れの基準を変える（#53）
+        accuracy,
+      );
+      return {
+        status: "walking",
+        position,
+        walked,
+        offRouteCount,
+        // 逆回りに切り替えたときは、兄貴がそのことを言う
+        talk: switched
+          ? reversedWalkTalk(previous.talk, walked)
+          : nextWalkTalk(previous.talk, {
+              walked,
+              total: length,
+              offRouteCount,
+            }),
+        direction,
+        updates: previous.updates + 1,
+        homeward: null,
+      };
+    }
+  }, [path, oneWay, goal]);
+
+  /**
+   * 途中で切り上げて、帰り道を歩き始める（#93）。
+   * 目的地へまっすぐ行くとき（#105）も同じ仕組みで、兄貴の一言だけ変える
+   */
+  const goHome = useCallback(
+    (homePath: LatLng[], scene: "homeward" | "straight" = "homeward") => {
+      setState((previous) =>
+        previous.status === "walking"
+          ? {
+              ...previous,
+              offRouteCount: 0,
+              talk: homewardWalkTalk(previous.talk, scene),
+              homeward: startReturnWalk(homePath, previous.walked),
+            }
+          : previous,
+      );
+    },
+    [],
+  );
 
   // 画面を離れるときは追いかけるのをやめる
   useEffect(

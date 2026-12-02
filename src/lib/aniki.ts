@@ -29,7 +29,10 @@ export type AnikiScene =
   // 帰り道より、元のルートの残りのほうが近いとき（#96）
   | "closerAhead"
   // 目的地へ、まっすぐ行っても目標より長いとき（#91）
-  | "direct";
+  | "direct"
+  // 目的地に着いたとき・寄り道をやめて目的地へまっすぐ行くとき（#105）
+  | "arrived"
+  | "straight";
 
 /**
  * 場面ごとのセリフ。先頭は issue #41・#42 などで人間と決めたもの。
@@ -120,6 +123,8 @@ export const ANIKI_LINES: Record<AnikiScene, readonly string[]> = {
   homeward: ["今日はここまでにしとくか。帰り道は任せな"],
   closerAhead: ["このまま進んだほうが近いぞ"],
   direct: ["寄り道する時間はないな。まっすぐ行くぞ"],
+  arrived: ["着いたぞ！"],
+  straight: ["よし、まっすぐ行くぞ"],
 };
 
 /**
@@ -163,6 +168,8 @@ const ANIKI_FACES: Record<AnikiScene, AnikiFace> = {
   homeward: "smile",
   closerAhead: "fired-up",
   direct: "fired-up",
+  arrived: "smile",
+  straight: "fired-up",
 };
 
 export function anikiFace(scene: AnikiScene): AnikiFace {
@@ -273,12 +280,23 @@ export function reversedWalkTalk(previous: WalkTalk, walked: number): WalkTalk {
  * 帰り道に入ったときの一言（#93）。帰り道の距離は 0 から数え直す。
  * 帰り道では「半分」は言わず、「あと少し」は帰り道の残りで言う
  */
-export function homewardWalkTalk(previous: WalkTalk): WalkTalk {
-  return say(previous, "homeward", 0, {
+export function homewardWalkTalk(
+  previous: WalkTalk,
+  // 目的地へまっすぐ行くときも同じ仕組みで、言うことだけ変える（#105）
+  scene: "homeward" | "straight" = "homeward",
+): WalkTalk {
+  return say(previous, scene, 0, {
     saidHalf: true,
     saidAlmost: false,
     offRoute: false,
   });
+}
+
+/** 目的地に着いたときの一言（#105）。一度言ったら、その散歩の間は言い続ける */
+export function arrivedWalkTalk(previous: WalkTalk, walked: number): WalkTalk {
+  return previous.scene === "arrived"
+    ? previous
+    : say(previous, "arrived", walked);
 }
 
 /**
