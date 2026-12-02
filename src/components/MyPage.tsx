@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { StampCalendar } from "@/components/StampCalendar";
-import { formatDistance, formatDuration } from "@/lib/format";
+import { savedRoad } from "@/lib/walk-track";
+import { formatDistance, formatDuration, formatWalkDate } from "@/lib/format";
 import {
   monthWalks,
   startOfMonth,
@@ -19,16 +20,9 @@ type Props = {
   walks: SavedWalk[];
   onRemove: (id: string) => void;
   onClose: () => void;
+  /** 歩いた道を地図で見る（#100）。null なら全部の道、記録を渡せばその回の道 */
+  onShowRoads: (walk: SavedWalk | null) => void;
 };
-
-const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
-
-/** 「12/3（水）9:05」のような、記録の日時の表示 */
-function formatWalkDate(time: number): string {
-  const d = new Date(time);
-  const minutes = String(d.getMinutes()).padStart(2, "0");
-  return `${d.getMonth() + 1}/${d.getDate()}（${WEEKDAYS[d.getDay()]}）${d.getHours()}:${minutes}`;
-}
 
 /** マイページ（#99）。体重の登録と、散歩の記録の振り返り */
 export function MyPage({
@@ -37,6 +31,7 @@ export function MyPage({
   walks,
   onRemove,
   onClose,
+  onShowRoads,
 }: Props) {
   const now = new Date();
   const list = monthWalks(walks, now);
@@ -94,6 +89,15 @@ export function MyPage({
         />
       </div>
 
+      {/* これまで歩いた道を全部重ねた地図（#100） */}
+      <button
+        type="button"
+        onClick={() => onShowRoads(null)}
+        className="mt-4 min-h-12 w-full rounded-xl bg-green-600 font-bold text-white active:bg-green-700"
+      >
+        歩いた道を見る
+      </button>
+
       <h2 className="mt-6 text-sm font-bold text-neutral-600">今月の記録</h2>
       {list.length === 0 ? (
         <p className="mt-2 text-sm text-neutral-600">まだ記録がありません</p>
@@ -102,14 +106,20 @@ export function MyPage({
           {list.map((walk) => (
             <li key={walk.id} data-testid="walk-history-item" className="p-3">
               <div className="flex items-center gap-3">
-                <div className="min-w-0 flex-1 text-sm">
-                  <p className="font-bold">{formatWalkDate(walk.endedAt)}</p>
-                  <p>
-                    {formatDuration(walk.seconds)}・
-                    {formatDistance(walk.meters)}・
-                    {walk.kcal === null ? "—" : `約 ${walk.kcal} kcal`}
-                  </p>
-                </div>
+                {/* 道のある記録は、タップするとその回の道を地図で見られる（#100） */}
+                {savedRoad(walk) ? (
+                  <button
+                    type="button"
+                    onClick={() => onShowRoads(walk)}
+                    className="min-h-11 min-w-0 flex-1 rounded-lg text-left text-sm active:bg-neutral-100"
+                  >
+                    <WalkSummary walk={walk} />
+                  </button>
+                ) : (
+                  <div className="min-w-0 flex-1 text-sm">
+                    <WalkSummary walk={walk} />
+                  </div>
+                )}
                 {confirming !== walk.id && (
                   <button
                     type="button"
@@ -147,6 +157,19 @@ export function MyPage({
         </ul>
       )}
     </section>
+  );
+}
+
+/** 一覧の1行の中身：日時と、時間・距離・kcal */
+function WalkSummary({ walk }: { walk: SavedWalk }) {
+  return (
+    <>
+      <span className="block font-bold">{formatWalkDate(walk.endedAt)}</span>
+      <span className="block">
+        {formatDuration(walk.seconds)}・{formatDistance(walk.meters)}・
+        {walk.kcal === null ? "—" : `約 ${walk.kcal} kcal`}
+      </span>
+    </>
   );
 }
 

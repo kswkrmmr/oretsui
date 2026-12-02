@@ -29,3 +29,32 @@ export function decodePolyline(encoded: string): LatLng[] {
   }
   return points;
 }
+
+/**
+ * 緯度・経度の列を、エンコード済みポリラインにする（decodePolyline の逆）。
+ * 歩いた道を小さく保存するのに使う（#100）
+ */
+export function encodePolyline(points: LatLng[]): string {
+  let encoded = "";
+  let lat = 0;
+  let lng = 0;
+
+  const push = (value: number) => {
+    let v = value < 0 ? ~(value << 1) : value << 1;
+    while (v >= 0x20) {
+      encoded += String.fromCharCode((0x20 | (v & 0x1f)) + 63);
+      v >>= 5;
+    }
+    encoded += String.fromCharCode(v + 63);
+  };
+
+  for (const point of points) {
+    const nextLat = Math.round(point.lat * 1e5);
+    const nextLng = Math.round(point.lng * 1e5);
+    push(nextLat - lat);
+    push(nextLng - lng);
+    lat = nextLat;
+    lng = nextLng;
+  }
+  return encoded;
+}

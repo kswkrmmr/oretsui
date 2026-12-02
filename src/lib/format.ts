@@ -22,3 +22,12 @@ export function formatElapsed(seconds: number): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
+
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** 「12/3（水）9:05」のような、散歩の記録の日時の表示（#99） */
+export function formatWalkDate(time: number): string {
+  const d = new Date(time);
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getMonth() + 1}/${d.getDate()}（${WEEKDAYS[d.getDay()]}）${d.getHours()}:${minutes}`;
+}

@@ -12,6 +12,8 @@ export type SavedWalk = {
   meters: number;
   /** 散歩したときの体重で計算した消費カロリー。体重を入れていなければ null */
   kcal: number | null;
+  /** 実際に歩いた道（encoded polyline）（#100）。道のない記録にはない */
+  path?: string;
 };
 
 /** 回数・時間・距離・kcal の合計（#99） */
@@ -30,7 +32,8 @@ const isSavedWalk = (value: unknown): value is SavedWalk => {
     typeof w.endedAt === "number" &&
     typeof w.seconds === "number" &&
     typeof w.meters === "number" &&
-    (w.kcal === null || typeof w.kcal === "number")
+    (w.kcal === null || typeof w.kcal === "number") &&
+    (w.path === undefined || typeof w.path === "string")
   );
 };
 
