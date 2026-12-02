@@ -7,21 +7,25 @@ export type LoopRouteResponse = {
   encodedPolyline: string;
   waypoints: LatLng[];
   withinTolerance: boolean;
+  /** 寄り道せずまっすぐ目的地へ行くルートか（#91）。周回では false */
+  direct?: boolean;
 };
 
 /**
  * 出発点に戻ってくる、目標距離に近いルートをサーバーに頼む。失敗したら例外を投げる。
- * rotation は円の向き（度）。変えると違うルートになる
+ * rotation は円の向き（度）。変えると違うルートになる。
+ * destination があれば、出発点に戻らず目的地へ寄り道して向かうルートにする（#91）
  */
 export async function requestLoopRoute(
   start: LatLng,
   meters: number,
   rotation: number,
+  destination?: LatLng,
 ): Promise<LoopRouteResponse> {
   const response = await fetch("/api/route", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ start, meters, rotation }),
+    body: JSON.stringify({ start, meters, rotation, destination }),
   });
   if (!response.ok) {
     throw new Error(`ルート検索に失敗しました（${response.status}）`);

@@ -9,9 +9,9 @@ import {
   useMap,
   type MapMouseEvent,
 } from "@vis.gl/react-google-maps";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Aniki } from "@/components/Aniki";
-import { ConditionSheet } from "@/components/ConditionSheet";
+import { ConditionSheet, type RouteMode } from "@/components/ConditionSheet";
 import { MyPage } from "@/components/MyPage";
 import { WalkedRoads } from "@/components/WalkedRoads";
 import { useLoopRoute, type LoopRouteState } from "@/hooks/useLoopRoute";
@@ -61,6 +61,18 @@ export function MapView({ apiKey }: Props) {
   // 所要時間の計算に使う歩く速さ（#72）
   const [routeSpeed, setRouteSpeed] = useState<WalkSpeed>("normal");
   const { state: route, generate, retry, another } = useLoopRoute();
+  // 周回か目的地へか（#91）。目的地は「目的地へ」のときに地図の長押しで置く
+  const [routeMode, setRouteMode] = useState<RouteMode>("loop");
+  const [goal, setGoal] = useState<LatLng | null>(null);
+  // 今のルートを作ったときの目的地。あれば片道のルートとして歩く
+  const [routeGoal, setRouteGoal] = useState<LatLng | null>(null);
+  const goalMarker = routeMode === "destination" ? goal : routeGoal;
+  // 「目的地へ」のときの長押しは目的地を置く。出発点は現在地のまま
+  const onLongPress = useCallback(
+    (position: LatLng) =>
+      routeMode === "destination" ? setGoal(position) : longPress(position),
+    [routeMode, longPress],
+  );
   // 消費カロリーの計算に使う体重（#89）
   const weight = useWeight();
   // 散歩の記録と、マイページを開いているか（#99）
@@ -78,7 +90,7 @@ export function MapView({ apiKey }: Props) {
     () => decodePolyline(encodedPolyline),
     [encodedPolyline],
   );
-  const walk = useWalk(path);
+  const walk = useWalk(path, routeGoal !== null);
   const walking = walk.state.status !== "idle";
   const homeward = walk.state.status === "walking" ? walk.state.homeward : null;
   // 散歩中の地図の向き（#69）。出発したら「向いている方角が上」、ボタンで「北が上」と切り替える
@@ -144,6 +156,7 @@ export function MapView({ apiKey }: Props) {
               hasStart: start !== null,
               routeStatus: route.status,
               another: anotherRoute,
+              direct: route.status === "done" && route.route.direct === true,
               fit:
                 route.status === "done" && routeDistance !== null
                   ? routeFit(route.route, routeDistance)
@@ -175,6 +188,10 @@ export function MapView({ apiKey }: Props) {
     : {};
   const routeAttributes =
     routeDistance === null ? {} : { "data-route-distance": routeDistance };
+  // 目的地（#91、E2E・テスト用）
+  const goalAttributes = goalMarker
+    ? { "data-goal-lat": goalMarker.lat, "data-goal-lng": goalMarker.lng }
+    : {};
 
   const onMapEvent =
     (handler: typeof tap) =>
@@ -191,6 +208,7 @@ export function MapView({ apiKey }: Props) {
       {...anikiAttributes}
       {...walkAttributes}
       {...headingAttributes}
+      {...goalAttributes}
     >
       {apiKey ? (
         <>
@@ -201,14 +219,14 @@ export function MapView({ apiKey }: Props) {
               className="h-full w-full"
               onClick={onMapEvent(tap)}
               // PC の右クリックと Android の長押し用（iOS の長押しは LongPressHandler で受ける）
-              onContextmenu={onMapEvent(longPress)}
+              onContextmenu={onMapEvent(onLongPress)}
               onDragstart={() => setFollowing(false)}
             >
               <CenterController request={state.centerRequest} />
               <HeadingController
                 heading={rotateMap ? deviceHeading.heading : null}
               />
-              <LongPressHandler onLongPress={longPress} />
+              <LongPressHandler onLongPress={onLongPress} />
               {following && <FollowController position={walkPosition} />}
               {currentDot && (
                 <AdvancedMarker position={currentDot} title="現在地">
@@ -221,6 +239,15 @@ export function MapView({ apiKey }: Props) {
               {start && (
                 <AdvancedMarker position={start.position} title="出発点">
                   <Pin />
+                </AdvancedMarker>
+              )}
+              {goalMarker && (
+                <AdvancedMarker position={goalMarker} title="目的地">
+                  <Pin
+                    background="#dc2626"
+                    borderColor="#7f1d1d"
+                    glyphColor="#ffffff"
+                  />
                 </AdvancedMarker>
               )}
               {path.length > 0 && (
@@ -356,7 +383,7 @@ export function MapView({ apiKey }: Props) {
             </div>
             <div className="pointer-events-auto w-full">
               <ConditionSheet
-                disabled={!start}
+                disabled={!start || (routeMode === "destination" && !goal)}
                 collapsed={collapsed}
                 status={
                   <RouteStatus
@@ -436,13 +463,27 @@ export function MapView({ apiKey }: Props) {
                     }}
                   />
                 }
+                mode={routeMode}
+                onModeChange={setRouteMode}
+                hint={
+                  routeMode === "destination" && !goal
+                    ? "地図を長押しして目的地を選んでください"
+                    : undefined
+                }
                 onGenerate={(meters, speed) => {
+                  const destination = routeMode === "destination" ? goal : null;
+                  setRouteGoal(destination);
                   setRouteSpeed(speed);
                   setLastWalk(null);
                   setAnotherRoute(false);
                   setRouteDistance(meters);
                   setShowConditions(false);
-                  if (start) void generate(start.position, meters);
+                  if (start)
+                    void generate(
+                      start.position,
+                      meters,
+                      destination ?? undefined,
+                    );
                 }}
               />
             </div>

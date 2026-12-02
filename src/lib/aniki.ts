@@ -27,7 +27,9 @@ export type AnikiScene =
   | "homewardFailed"
   | "homeward"
   // 帰り道より、元のルートの残りのほうが近いとき（#96）
-  | "closerAhead";
+  | "closerAhead"
+  // 目的地へ、まっすぐ行っても目標より長いとき（#91）
+  | "direct";
 
 /**
  * 場面ごとのセリフ。先頭は issue #41・#42 などで人間と決めたもの。
@@ -117,6 +119,7 @@ export const ANIKI_LINES: Record<AnikiScene, readonly string[]> = {
   homewardFailed: ["すまん、帰り道が見つからなかった。もう一回いいか？"],
   homeward: ["今日はここまでにしとくか。帰り道は任せな"],
   closerAhead: ["このまま進んだほうが近いぞ"],
+  direct: ["寄り道する時間はないな。まっすぐ行くぞ"],
 };
 
 /**
@@ -159,6 +162,7 @@ const ANIKI_FACES: Record<AnikiScene, AnikiFace> = {
   homewardFailed: "troubled",
   homeward: "smile",
   closerAhead: "fired-up",
+  direct: "fired-up",
 };
 
 export function anikiFace(scene: AnikiScene): AnikiFace {
@@ -178,6 +182,8 @@ export type AnikiInput = {
   another: boolean;
   /** ルートの長さが目標に合っているか（#72）。省略したら ok */
   fit?: RouteFit;
+  /** 目的地へ寄り道せずまっすぐ行くルートか（#91） */
+  direct?: boolean;
 };
 
 /** ルートの長さが目標の ±10% に入ったか。入らなかったら長い・短いのどちらか（#72） */
@@ -197,6 +203,7 @@ export function anikiScene({
   routeStatus,
   another,
   fit = "ok",
+  direct = false,
 }: AnikiInput): AnikiScene | null {
   if (!hasStart) return null;
   switch (routeStatus) {
@@ -205,6 +212,8 @@ export function anikiScene({
     case "loading":
       return "searching";
     case "done":
+      // まっすぐ行くしかないときは、長さのずれより先にそう言う（#91）
+      if (direct) return "direct";
       // 長さがずれたときは「別のルート」でも同じように言う（#72）
       if (fit !== "ok") return fit;
       return another ? "another" : "found";

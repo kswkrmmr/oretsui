@@ -66,6 +66,7 @@ describe("POST /api/route", () => {
       encodedPolyline: "line-2100",
       waypoints: loopWaypoints(START, initialRadius(2000), 30),
       withinTolerance: true,
+      direct: false,
     });
     const headers = fetchMock.mock.calls[0][1]!.headers as Record<
       string,
@@ -130,6 +131,65 @@ describe("POST /api/route", () => {
     const response = await post({ start: START, meters: 2000 });
     expect(response.status).toBe(502);
     expect(log).toHaveBeenCalled();
+  });
+
+  describe("目的地へのルート（#91）", () => {
+    // 出発点から北へ約 1km
+    const GOAL = { lat: 35.6985, lng: 139.6917 };
+
+    it("目的地があれば、まっすぐ行くルートを取ってから、寄り道の経由地をはさんで目的地へ向かうルートを頼む", async () => {
+      fetchMock
+        .mockResolvedValueOnce(routesResponse(1300))
+        .mockResolvedValueOnce(routesResponse(3000));
+      const response = await post({
+        start: START,
+        meters: 3000,
+        rotation: 30,
+        destination: GOAL,
+      });
+      expect(response.status).toBe(200);
+      const json = await response.json();
+      expect(json.direct).toBe(false);
+      expect(json.distanceMeters).toBe(3000);
+      expect(json.waypoints).toHaveLength(1);
+      const first = JSON.parse(fetchMock.mock.calls[0][1]!.body as string);
+      expect(first.destination.location.latLng).toEqual({
+        latitude: GOAL.lat,
+        longitude: GOAL.lng,
+      });
+      expect(requestedWaypoints(0)).toEqual([]);
+      expect(requestedWaypoints(1)).toEqual(json.waypoints);
+    });
+
+    it("まっすぐ行くルートでも目標より長ければ、そのルートを direct として返す", async () => {
+      fetchMock.mockResolvedValue(routesResponse(1300));
+      const response = await post({
+        start: START,
+        meters: 1000,
+        destination: GOAL,
+      });
+      const json = await response.json();
+      expect(json.direct).toBe(true);
+      expect(json.waypoints).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("目的地の緯度・経度が不正、または 20km より遠ければ 400 を返す", async () => {
+      for (const destination of [
+        { lat: 91, lng: 0 },
+        { lat: "35", lng: 139 },
+        null,
+        { lat: START.lat + 0.2, lng: START.lng },
+      ]) {
+        const response = await post({
+          start: START,
+          meters: 2000,
+          destination,
+        });
+        expect(response.status).toBe(400);
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   it("ルートが1本も取れなければ 502 を返す", async () => {

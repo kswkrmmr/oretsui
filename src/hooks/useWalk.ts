@@ -56,8 +56,11 @@ const WATCH_OPTIONS: PositionOptions = {
   maximumAge: 0,
 };
 
-/** 散歩中モード。「出発」で現在地を追いかけ、ルート上の進み具合を出す */
-export function useWalk(path: LatLng[]) {
+/**
+ * 散歩中モード。「出発」で現在地を追いかけ、ルート上の進み具合を出す。
+ * oneWay は目的地へ向かう片道のルート（#91）。逆回りにならないので、向きの判定をしない
+ */
+export function useWalk(path: LatLng[], oneWay = false) {
   const [state, setState] = useState<WalkState>({ status: "idle" });
   const watchId = useRef<number | null>(null);
   const total = cumulativeDistances(path).at(-1) ?? 0;
@@ -103,7 +106,8 @@ export function useWalk(path: LatLng[]) {
       walked: 0,
       offRouteCount: 0,
       talk: startWalkTalk(),
-      direction: initialWalkDirection(),
+      // 片道は向きを決めたことにして、逆回りに切り替えない（#91）
+      direction: { ...initialWalkDirection(), decided: oneWay },
       updates: 0,
       homeward: null,
     });
@@ -173,7 +177,7 @@ export function useWalk(path: LatLng[]) {
       },
       WATCH_OPTIONS,
     );
-  }, [path]);
+  }, [path, oneWay]);
 
   /** 途中で切り上げて、帰り道を歩き始める（#93） */
   const goHome = useCallback((homePath: LatLng[]) => {

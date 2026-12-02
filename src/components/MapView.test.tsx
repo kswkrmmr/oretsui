@@ -130,7 +130,11 @@ const LOOP_POLYLINE = "kryxEcprsY_X??g^~Wf^";
 function routeResponse(
   status = 200,
   encodedPolyline = POLYLINE,
-  overrides: { distanceMeters?: number; withinTolerance?: boolean } = {},
+  overrides: {
+    distanceMeters?: number;
+    withinTolerance?: boolean;
+    direct?: boolean;
+  } = {},
 ) {
   return Response.json(
     status === 200
@@ -597,6 +601,90 @@ describe("MapView", () => {
     await generateRoute();
     expect(screen.getByRole("button", { name: "ルートを作る" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "再試行" })).toBeInTheDocument();
+  });
+
+  describe("目的地へ（#91）", () => {
+    // 出発点（HERE）から北へ約300m → 東 → 南 → 西へ戻る正方形。逆回りなら東へ歩き出す
+    const SQUARE = "kryxEcprsY{O??sSzO??rS";
+    const east = (m: number) => ({ lat: HERE.lat, lng: HERE.lng + m / 90_300 });
+    const requestBody = () =>
+      JSON.parse(fetchMock.mock.lastCall![1]!.body as string);
+
+    it("「目的地へ」では目的地を選ぶまで「ルートを作る」を押せず、案内を出す", () => {
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      expect(
+        screen.getByRole("button", { name: "ぐるっと回る" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      expect(
+        screen.getByRole("button", { name: "ルートを作る" }),
+      ).toBeDisabled();
+      expect(
+        screen.getByText("地図を長押しして目的地を選んでください"),
+      ).toBeInTheDocument();
+    });
+
+    it("「目的地へ」で長押しすると目的地になり、出発点は現在地のまま。ルートは目的地つきで頼む", async () => {
+      fetchMock.mockResolvedValue(routeResponse());
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      mapEvent("onContextmenu");
+      expect(container()).toHaveAttribute("data-goal-lat", String(TAPPED.lat));
+      expect(container()).toHaveAttribute("data-start-source", "current");
+      expect(
+        screen.queryByText("地図を長押しして目的地を選んでください"),
+      ).not.toBeInTheDocument();
+      await generateRoute();
+      expect(requestBody()).toMatchObject({ start: HERE, destination: TAPPED });
+    });
+
+    it("「ぐるっと回る」に戻すと、長押しは出発点になり、目的地なしで頼む", async () => {
+      fetchMock.mockResolvedValue(routeResponse());
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      mapEvent("onContextmenu");
+      fireEvent.click(screen.getByRole("button", { name: "ぐるっと回る" }));
+      expect(container()).not.toHaveAttribute("data-goal-lat");
+      await generateRoute();
+      expect(requestBody().destination).toBeUndefined();
+      mapEvent("onContextmenu", HERE);
+      expect(container()).toHaveAttribute("data-start-source", "manual");
+    });
+
+    it("まっすぐ行くしかないルートなら、兄貴が「寄り道する時間はないな。まっすぐ行くぞ」と言う", async () => {
+      fetchMock.mockResolvedValue(
+        routeResponse(200, POLYLINE, { direct: true, withinTolerance: false }),
+      );
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      mapEvent("onContextmenu");
+      await generateRoute();
+      expect(screen.getByTestId("aniki-line")).toHaveTextContent(
+        "寄り道する時間はないな。まっすぐ行くぞ",
+      );
+    });
+
+    it("目的地へのルートでは、逆向きに歩いても逆回りにしない", async () => {
+      fetchMock.mockImplementation(async () => routeResponse(200, SQUARE));
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      mapEvent("onContextmenu");
+      await generateRoute();
+      fireEvent.click(screen.getByRole("button", { name: "出発" }));
+      move(east(20));
+      move(east(45));
+      expect(screen.getByTestId("aniki-line")).not.toHaveTextContent(
+        "そっちか！",
+      );
+      // 矢印は順向き（FORWARD_CLOSED_ARROW = 1）のまま
+      const { icons } = mocks.polylines.at(-1)!.setOptions!.mock.lastCall![0];
+      expect(icons[0].icon.path).toBe(1);
+    });
   });
 
   // iOS は長押しで contextmenu を出さないため、指の押し続けを自前で判定する
