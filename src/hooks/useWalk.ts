@@ -25,6 +25,7 @@ import {
   cumulativeDistances,
   distanceToRoute,
 } from "@/lib/walk-progress";
+import { appendTrackPoint } from "@/lib/walk-track";
 
 export type WalkState =
   | { status: "idle" }
@@ -45,8 +46,8 @@ export type WalkState =
     }
   | { status: "unavailable" };
 
-/** 終えた散歩の記録（#68） */
-export type WalkRecord = { seconds: number; meters: number };
+/** 終えた散歩の記録（#68）。track は実際に歩いた道（#100。10m おきに間引いたもの） */
+export type WalkRecord = { seconds: number; meters: number; track: LatLng[] };
 
 /** 散歩中に現在地を追いかけるときの設定。古い位置は使わない */
 const WATCH_OPTIONS: PositionOptions = {
@@ -65,6 +66,8 @@ export function useWalk(path: LatLng[]) {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   // 最後に分かった歩いた距離。位置が取れなくなったあとに終了しても、まとめに使う
   const lastWalked = useRef(0);
+  // 実際に歩いた道（#100）。行きも帰り道も、届いた現在地を順に足す
+  const track = useRef<LatLng[]>([]);
   useEffect(() => {
     if (state.status === "walking") lastWalked.current = state.walked;
   }, [state]);
@@ -81,12 +84,14 @@ export function useWalk(path: LatLng[]) {
     return {
       seconds: (Date.now() - startedAt) / 1000,
       meters: lastWalked.current,
+      track: track.current,
     };
   }, [startedAt]);
 
   const start = useCallback(() => {
     setStartedAt(Date.now());
     lastWalked.current = 0;
+    track.current = [];
     if (!navigator.geolocation) {
       setState({ status: "unavailable" });
       return;
@@ -105,6 +110,7 @@ export function useWalk(path: LatLng[]) {
     watchId.current = navigator.geolocation.watchPosition(
       ({ coords }) => {
         const position = { lat: coords.latitude, lng: coords.longitude };
+        track.current = appendTrackPoint(track.current, position);
         setState((previous) => {
           if (previous.status !== "walking") return previous;
           // 帰り道では、進み具合・外れ・兄貴の一言を帰り道に対して数える。歩いた距離は通算（#93）

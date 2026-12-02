@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Aniki } from "@/components/Aniki";
 import { ConditionSheet } from "@/components/ConditionSheet";
 import { MyPage } from "@/components/MyPage";
+import { WalkedRoads } from "@/components/WalkedRoads";
 import { useLoopRoute, type LoopRouteState } from "@/hooks/useLoopRoute";
 import { useDeviceHeading } from "@/hooks/useDeviceHeading";
 import { useStartPoint } from "@/hooks/useStartPoint";
@@ -20,10 +21,12 @@ import { useWakeLock } from "@/hooks/useWakeLock";
 import { useWalk, type WalkRecord, type WalkState } from "@/hooks/useWalk";
 import { useWeight } from "@/hooks/useWeight";
 import { useWalkHistory } from "@/hooks/useWalkHistory";
+import type { SavedWalk } from "@/lib/walk-history";
 import { requestReturnRoute } from "@/lib/route-request";
 import { closerAhead } from "@/lib/return-walk";
 import { walkingCalories } from "@/lib/calories";
 import { isFirstWalkOfDay } from "@/lib/stamp-calendar";
+import { trackToSaved } from "@/lib/walk-track";
 import { formatDistance, formatDuration, formatElapsed } from "@/lib/format";
 import {
   LONG_PRESS_MS,
@@ -63,6 +66,8 @@ export function MapView({ apiKey }: Props) {
   // 散歩の記録と、マイページを開いているか（#99）
   const history = useWalkHistory();
   const [showMyPage, setShowMyPage] = useState(false);
+  // 歩いた道の地図（#100）。"all" は全部の道、記録ならその回の道。null なら閉じている
+  const [roads, setRoads] = useState<SavedWalk | "all" | null>(null);
   // ルートを作ったら条件を隠し、「条件を変える」で戻す。失敗したときは条件も見せる
   const [showConditions, setShowConditions] = useState(true);
   const collapsed =
@@ -238,6 +243,14 @@ export function MapView({ apiKey }: Props) {
                 </AdvancedMarker>
               )}
             </Map>
+            {/* 歩いた道の地図はマイページの上に重ねる。地図を使うので APIProvider の中に置く（#100） */}
+            {showMyPage && !walking && roads !== null && (
+              <WalkedRoads
+                walks={history.walks}
+                selected={roads === "all" ? null : roads}
+                onBack={() => setRoads(null)}
+              />
+            )}
           </APIProvider>
           {/* マイページを開くボタン（#99）。散歩中は押し間違えないよう出さない */}
           {!walking && (
@@ -267,6 +280,7 @@ export function MapView({ apiKey }: Props) {
               walks={history.walks}
               onRemove={history.remove}
               onClose={() => setShowMyPage(false)}
+              onShowRoads={(walk) => setRoads(walk ?? "all")}
             />
           )}
           {state.showNotice && (
@@ -392,12 +406,15 @@ export function MapView({ apiKey }: Props) {
                         history.add({
                           id: String(endedAt),
                           endedAt,
-                          ...record,
+                          seconds: record.seconds,
+                          meters: record.meters,
                           kcal: walkingCalories(
                             weight.weight,
                             record.meters,
                             routeSpeed,
                           ),
+                          // 歩いた道も一緒に残す。スマホの外には送らない（#100）
+                          path: trackToSaved(record.track),
                         });
                       }
                     }}
