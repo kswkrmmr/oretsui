@@ -39,3 +39,18 @@ test("条件シートの一番上の行（「時間／距離」と同じ行）�
     "地図を長押しして目的地を選んでください",
   );
 });
+
+test("切り替えると兄貴が使い方を説明する。「目的地へ」は長押しの説明、「ぐるっと」は周回の説明（#110）", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const sheet = page.getByRole("region", { name: "散歩の条件" });
+  const line = page.getByTestId("aniki-line");
+  await expect(line).toBeVisible();
+  await sheet.getByRole("button", { name: "目的地へ" }).click();
+  await expect(line).toHaveText(
+    "行きたい場所を地図で長押ししてくれ。寄り道しながら連れてってやる",
+  );
+  await sheet.getByRole("button", { name: "ぐるっと" }).click();
+  await expect(line).toHaveText("ぐるっと回って、ここに戻ってくる道を探すぞ");
+});
