@@ -133,6 +133,18 @@ test.describe("記録があるとき", () => {
     ).toBeVisible();
   });
 
+  test("歩いた道の地図を開いている間はアプリ名の札が出ず、「これまで ○回・合計 ○ km」が隠れない（#109）", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: "歩いた道を見る" }).click();
+    await expect(roadsView(page)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "俺についてこい" }),
+    ).toHaveCount(0);
+    // 札が描かれないので、見出しの上に重なるものはない
+    await expect(page.getByTestId("walked-roads-title")).toBeVisible();
+  });
+
   test("一覧の行をタップすると、その回の道だけが出る。道のない行はタップできない", async ({
     page,
   }) => {

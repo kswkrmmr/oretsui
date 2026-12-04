@@ -504,6 +504,12 @@ export function MapView({ apiKey }: Props) {
           </p>
         </div>
       )}
+      {/* アプリ名の札。マイページ・歩いた道は全画面なので、開いている間は出さない（#109） */}
+      {!(showMyPage && !walking) && (
+        <h1 className="pointer-events-none absolute top-[max(0.5rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 rounded-full bg-white/80 px-3 py-1 text-sm font-bold text-neutral-900 shadow">
+          俺についてこい
+        </h1>
+      )}
     </div>
   );
 }
