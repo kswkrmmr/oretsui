@@ -32,7 +32,12 @@ export type AnikiScene =
   | "direct"
   // 目的地に着いたとき・寄り道をやめて目的地へまっすぐ行くとき（#105）
   | "arrived"
-  | "straight";
+  | "straight"
+  // 「ぐるっと」「目的地へ」を切り替えたとき・目的地を置いたときの使い方の説明（#110）
+  | AnikiGuide;
+
+/** ルートを作る前に、使い方を説明する場面（#110） */
+export type AnikiGuide = "guideLoop" | "guideDestination" | "goalSet";
 
 /**
  * 場面ごとのセリフ。先頭は issue #41・#42 などで人間と決めたもの。
@@ -125,6 +130,11 @@ export const ANIKI_LINES: Record<AnikiScene, readonly string[]> = {
   direct: ["寄り道する時間はないな。まっすぐ行くぞ"],
   arrived: ["着いたぞ！"],
   straight: ["よし、まっすぐ行くぞ"],
+  guideLoop: ["ぐるっと回って、ここに戻ってくる道を探すぞ"],
+  guideDestination: [
+    "行きたい場所を地図で長押ししてくれ。寄り道しながら連れてってやる",
+  ],
+  goalSet: ["そこだな。時間を決めて『ルートを作る』を押してくれ"],
 };
 
 /**
@@ -170,6 +180,9 @@ const ANIKI_FACES: Record<AnikiScene, AnikiFace> = {
   direct: "fired-up",
   arrived: "smile",
   straight: "fired-up",
+  guideLoop: "normal",
+  guideDestination: "normal",
+  goalSet: "smile",
 };
 
 export function anikiFace(scene: AnikiScene): AnikiFace {
@@ -191,6 +204,8 @@ export type AnikiInput = {
   fit?: RouteFit;
   /** 目的地へ寄り道せずまっすぐ行くルートか（#91） */
   direct?: boolean;
+  /** 使い方の説明（#110）。あればルートの状態より先にこれを言う */
+  guide?: AnikiGuide | null;
 };
 
 /** ルートの長さが目標の ±10% に入ったか。入らなかったら長い・短いのどちらか（#72） */
@@ -211,8 +226,10 @@ export function anikiScene({
   another,
   fit = "ok",
   direct = false,
+  guide = null,
 }: AnikiInput): AnikiScene | null {
   if (!hasStart) return null;
+  if (guide) return guide;
   switch (routeStatus) {
     case "idle":
       return "ready";

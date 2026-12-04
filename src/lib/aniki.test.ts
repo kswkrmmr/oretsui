@@ -153,6 +153,12 @@ describe("ANIKI_LINES", () => {
       // 目的地に着いたとき・まっすぐ行くとき（#105）
       arrived: ["着いたぞ！"],
       straight: ["よし、まっすぐ行くぞ"],
+      // 「ぐるっと」「目的地へ」の使い方の説明（#110）
+      guideLoop: ["ぐるっと回って、ここに戻ってくる道を探すぞ"],
+      guideDestination: [
+        "行きたい場所を地図で長押ししてくれ。寄り道しながら連れてってやる",
+      ],
+      goalSet: ["そこだな。時間を決めて『ルートを作る』を押してくれ"],
     });
   });
 });
@@ -528,5 +534,35 @@ describe("目的地に着いたとき・まっすぐ行くとき（#105）", () 
     const talk = homewardWalkTalk(startWalkTalk(), "straight");
     expect(talk).toMatchObject({ scene: "straight", id: 1, saidAt: 0 });
     expect(anikiFace("straight")).toBe("fired-up");
+  });
+});
+
+describe("「ぐるっと」「目的地へ」の使い方の説明（#110）", () => {
+  it("場面と一言・顔の対応", () => {
+    expect(ANIKI_LINES.guideLoop).toEqual([
+      "ぐるっと回って、ここに戻ってくる道を探すぞ",
+    ]);
+    expect(ANIKI_LINES.guideDestination).toEqual([
+      "行きたい場所を地図で長押ししてくれ。寄り道しながら連れてってやる",
+    ]);
+    expect(ANIKI_LINES.goalSet).toEqual([
+      "そこだな。時間を決めて『ルートを作る』を押してくれ",
+    ]);
+    expect(anikiFace("guideLoop")).toBe("normal");
+    expect(anikiFace("guideDestination")).toBe("normal");
+    expect(anikiFace("goalSet")).toBe("smile");
+  });
+
+  it("説明があれば、ルートの状態より先にその場面になる。出発点がなければ出さない", () => {
+    expect(anikiScene(input({ guide: "guideDestination" }))).toBe(
+      "guideDestination",
+    );
+    expect(anikiScene(input({ guide: "goalSet", routeStatus: "done" }))).toBe(
+      "goalSet",
+    );
+    expect(anikiScene(input({ guide: null }))).toBe("ready");
+    expect(
+      anikiScene(input({ guide: "guideLoop", hasStart: false })),
+    ).toBeNull();
   });
 });

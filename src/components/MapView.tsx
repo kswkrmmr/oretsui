@@ -39,6 +39,7 @@ import {
   anikiFaceSrc,
   anikiScene,
   routeFit,
+  type AnikiGuide,
   type AnikiScene,
 } from "@/lib/aniki";
 import { walkingSeconds, type WalkSpeed } from "@/lib/walk-conditions";
@@ -67,10 +68,22 @@ export function MapView({ apiKey }: Props) {
   // 今のルートを作ったときの目的地。あれば片道のルートとして歩く
   const [routeGoal, setRouteGoal] = useState<LatLng | null>(null);
   const goalMarker = routeMode === "destination" ? goal : routeGoal;
+  // 切り替えたとき・目的地を置いたときの兄貴の説明。ルートを作るまで出す（#110）
+  const [guide, setGuide] = useState<AnikiGuide | null>(null);
+  const changeMode = (mode: RouteMode) => {
+    setRouteMode(mode);
+    setGuide(mode === "destination" ? "guideDestination" : "guideLoop");
+  };
   // 「目的地へ」のときの長押しは目的地を置く。出発点は現在地のまま
   const onLongPress = useCallback(
-    (position: LatLng) =>
-      routeMode === "destination" ? setGoal(position) : longPress(position),
+    (position: LatLng) => {
+      if (routeMode === "destination") {
+        setGoal(position);
+        setGuide("goalSet");
+      } else {
+        longPress(position);
+      }
+    },
     [routeMode, longPress],
   );
   // 消費カロリーの計算に使う体重（#89）
@@ -157,10 +170,11 @@ export function MapView({ apiKey }: Props) {
             : walk.state.talk.scene
       : walk.state.status === "unavailable"
         ? "lost"
-        : finished && route.status === "done"
+        : finished && route.status === "done" && !guide
           ? "finished"
           : anikiScene({
               hasStart: start !== null,
+              guide,
               routeStatus: route.status,
               another: anotherRoute,
               direct: route.status === "done" && route.route.direct === true,
@@ -458,11 +472,13 @@ export function MapView({ apiKey }: Props) {
                     onGoHome={() => void goHome()}
                     onRetry={() => {
                       setShowConditions(false);
+                      setGuide(null);
                       retry();
                     }}
                     onAnother={() => {
                       setLastWalk(null);
                       setAnotherRoute(true);
+                      setGuide(null);
                       another();
                     }}
                     onEditConditions={() => {
@@ -472,13 +488,14 @@ export function MapView({ apiKey }: Props) {
                   />
                 }
                 mode={routeMode}
-                onModeChange={setRouteMode}
+                onModeChange={changeMode}
                 hint={
                   routeMode === "destination" && !goal
                     ? "地図を長押しして目的地を選んでください"
                     : undefined
                 }
                 onGenerate={(meters, speed) => {
+                  setGuide(null);
                   const destination = routeMode === "destination" ? goal : null;
                   setRouteGoal(destination);
                   setRouteSpeed(speed);

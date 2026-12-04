@@ -6,6 +6,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ANIKI_LINES } from "@/lib/aniki";
 import { MapView } from "./MapView";
 
 // テストで本物の Google Maps を読み込まないよう、ライブラリをモックする
@@ -685,6 +686,44 @@ describe("MapView", () => {
       // 矢印は順向き（FORWARD_CLOSED_ARROW = 1）のまま
       const { icons } = mocks.polylines.at(-1)!.setOptions!.mock.lastCall![0];
       expect(icons[0].icon.path).toBe(1);
+    });
+  });
+
+  describe("切り替えたときに兄貴が使い方を説明する（#110）", () => {
+    const line = () => screen.getByTestId("aniki-line");
+
+    it("開いた直後は今までどおり。「目的地へ」で長押しの説明、「ぐるっと」で周回の説明", () => {
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      expect(ANIKI_LINES.ready).toContain(line().textContent);
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      expect(line()).toHaveTextContent(
+        "行きたい場所を地図で長押ししてくれ。寄り道しながら連れてってやる",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "ぐるっと" }));
+      expect(line()).toHaveTextContent(
+        "ぐるっと回って、ここに戻ってくる道を探すぞ",
+      );
+    });
+
+    it("「目的地へ」で長押しして目的地を置くと「そこだな。…」に変わる", () => {
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      mapEvent("onContextmenu");
+      expect(line()).toHaveTextContent(
+        "そこだな。時間を決めて『ルートを作る』を押してくれ",
+      );
+    });
+
+    it("ルートを作ると、今までどおりの一言になる", async () => {
+      fetchMock.mockResolvedValue(routeResponse());
+      render(<MapView apiKey="test-key" />);
+      succeed();
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      mapEvent("onContextmenu");
+      await generateRoute();
+      expect(ANIKI_LINES.found).toContain(line().textContent);
     });
   });
 
