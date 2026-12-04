@@ -306,13 +306,22 @@ describe("MapView", () => {
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
   });
 
-  it("現在地が取れていても、長押しした場所が出発点になる", () => {
+  it("「ぐるっと」で地図を長押ししても、出発点は現在地のまま（#111）", () => {
     render(<MapView apiKey="test-key" />);
     succeed();
     mapEvent("onContextmenu");
-    expect(container()).toHaveAttribute("data-start-lat", String(TAPPED.lat));
-    expect(container()).toHaveAttribute("data-start-lng", String(TAPPED.lng));
-    expect(container()).toHaveAttribute("data-start-source", "manual");
+    expect(container()).toHaveAttribute("data-start-lat", String(HERE.lat));
+    expect(container()).toHaveAttribute("data-start-lng", String(HERE.lng));
+    expect(container()).toHaveAttribute("data-start-source", "current");
+    expect(container()).not.toHaveAttribute("data-goal-lat");
+  });
+
+  it("位置情報が使えないとき、「ぐるっと」で長押ししても出発点にならず、案内も出たまま（#111）", () => {
+    render(<MapView apiKey="test-key" />);
+    fail(1);
+    mapEvent("onContextmenu");
+    expect(container()).not.toHaveAttribute("data-start-lat");
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
   });
 
   it("現在地が取れているとき、通常のタップでは出発点が変わらない", () => {
@@ -642,7 +651,7 @@ describe("MapView", () => {
       expect(requestBody()).toMatchObject({ start: HERE, destination: TAPPED });
     });
 
-    it("「ぐるっと」に戻すと、長押しは出発点になり、目的地なしで頼む", async () => {
+    it("「ぐるっと」に戻すと、長押ししても何も起きず（出発点は現在地のまま）、目的地なしで頼む", async () => {
       fetchMock.mockResolvedValue(routeResponse());
       render(<MapView apiKey="test-key" />);
       succeed();
@@ -652,8 +661,10 @@ describe("MapView", () => {
       expect(container()).not.toHaveAttribute("data-goal-lat");
       await generateRoute();
       expect(requestBody().destination).toBeUndefined();
-      mapEvent("onContextmenu", HERE);
-      expect(container()).toHaveAttribute("data-start-source", "manual");
+      mapEvent("onContextmenu");
+      expect(container()).toHaveAttribute("data-start-source", "current");
+      expect(container()).toHaveAttribute("data-start-lat", String(HERE.lat));
+      expect(container()).not.toHaveAttribute("data-goal-lat");
     });
 
     it("まっすぐ行くしかないルートなら、兄貴が「寄り道する時間はないな。まっすぐ行くぞ」と言う", async () => {
@@ -686,6 +697,19 @@ describe("MapView", () => {
       // 矢印は順向き（FORWARD_CLOSED_ARROW = 1）のまま
       const { icons } = mocks.polylines.at(-1)!.setOptions!.mock.lastCall![0];
       expect(icons[0].icon.path).toBe(1);
+    });
+
+    it("位置情報が使えないときは、タップで選んだ出発点から目的地へのルートを頼む（#111）", async () => {
+      fetchMock.mockResolvedValue(routeResponse());
+      render(<MapView apiKey="test-key" />);
+      fail(1);
+      mapEvent("onClick");
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
+      mapEvent("onContextmenu", HERE);
+      expect(container()).toHaveAttribute("data-start-lat", String(TAPPED.lat));
+      expect(container()).toHaveAttribute("data-goal-lat", String(HERE.lat));
+      await generateRoute();
+      expect(requestBody()).toMatchObject({ start: TAPPED, destination: HERE });
     });
   });
 
@@ -802,33 +826,43 @@ describe("MapView", () => {
     const PRESS = { clientX: 250, clientY: 380 };
     const touch = (pointerId = 1) => ({ pointerType: "touch", pointerId });
 
+    // 長押しで置くのは目的地だけなので、「目的地へ」で確かめる（#111）
     beforeEach(() => {
       vi.useFakeTimers();
       render(<MapView apiKey="test-key" />);
       succeed();
+      fireEvent.click(screen.getByRole("button", { name: "目的地へ" }));
     });
 
     const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
-    it("500ms 押し続けると、その場所が出発点になる", () => {
+    it("「目的地へ」で 500ms 押し続けると、その場所が目的地になり、出発点は現在地のまま", () => {
       fireEvent.pointerDown(mocks.div, { ...touch(), ...PRESS });
       wait(499);
-      expect(container()).toHaveAttribute("data-start-source", "current");
+      expect(container()).not.toHaveAttribute("data-goal-lat");
       wait(1);
-      expect(container()).toHaveAttribute("data-start-lat", "50");
-      expect(container()).toHaveAttribute("data-start-lng", "150");
-      expect(container()).toHaveAttribute("data-start-source", "manual");
+      expect(container()).toHaveAttribute("data-goal-lat", "50");
+      expect(container()).toHaveAttribute("data-goal-lng", "150");
+      expect(container()).toHaveAttribute("data-start-source", "current");
     });
 
-    it("500ms より前に指を離すと、出発点は変わらない", () => {
+    it("「ぐるっと」で 500ms 押し続けても、出発点は現在地のままで目的地も置かない（#111）", () => {
+      fireEvent.click(screen.getByRole("button", { name: "ぐるっと" }));
+      fireEvent.pointerDown(mocks.div, { ...touch(), ...PRESS });
+      wait(500);
+      expect(container()).toHaveAttribute("data-start-source", "current");
+      expect(container()).not.toHaveAttribute("data-goal-lat");
+    });
+
+    it("500ms より前に指を離すと、目的地にならない", () => {
       fireEvent.pointerDown(mocks.div, { ...touch(), ...PRESS });
       wait(300);
       fireEvent.pointerUp(mocks.div, { ...touch(), ...PRESS });
       wait(500);
-      expect(container()).toHaveAttribute("data-start-source", "current");
+      expect(container()).not.toHaveAttribute("data-goal-lat");
     });
 
-    it("押したまま 10px 以上動かす（ドラッグ）と、出発点は変わらない", () => {
+    it("押したまま 10px 以上動かす（ドラッグ）と、目的地にならない", () => {
       fireEvent.pointerDown(mocks.div, { ...touch(), ...PRESS });
       fireEvent.pointerMove(mocks.div, {
         ...touch(),
@@ -836,10 +870,10 @@ describe("MapView", () => {
         clientY: 390,
       });
       wait(500);
-      expect(container()).toHaveAttribute("data-start-source", "current");
+      expect(container()).not.toHaveAttribute("data-goal-lat");
     });
 
-    it("2本目の指が触れる（ピンチ）と、出発点は変わらない", () => {
+    it("2本目の指が触れる（ピンチ）と、目的地にならない", () => {
       fireEvent.pointerDown(mocks.div, { ...touch(1), ...PRESS });
       fireEvent.pointerDown(mocks.div, {
         ...touch(2),
@@ -847,7 +881,7 @@ describe("MapView", () => {
         clientY: 100,
       });
       wait(500);
-      expect(container()).toHaveAttribute("data-start-source", "current");
+      expect(container()).not.toHaveAttribute("data-goal-lat");
     });
 
     it("マウスの押し続けには反応しない（PC は右クリックで指定する）", () => {
@@ -857,7 +891,7 @@ describe("MapView", () => {
         ...PRESS,
       });
       wait(500);
-      expect(container()).toHaveAttribute("data-start-source", "current");
+      expect(container()).not.toHaveAttribute("data-goal-lat");
     });
   });
   describe("散歩中モード", () => {

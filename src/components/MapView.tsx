@@ -56,7 +56,7 @@ type Props = {
 
 /** 画面いっぱいに表示する地図 */
 export function MapView({ apiKey }: Props) {
-  const { state, tap, longPress, recenter } = useStartPoint();
+  const { state, tap, recenter } = useStartPoint();
   const { start } = state;
   const [routeDistance, setRouteDistance] = useState<number | null>(null);
   // 所要時間の計算に使う歩く速さ（#72）
@@ -74,17 +74,14 @@ export function MapView({ apiKey }: Props) {
     setRouteMode(mode);
     setGuide(mode === "destination" ? "guideDestination" : "guideLoop");
   };
-  // 「目的地へ」のときの長押しは目的地を置く。出発点は現在地のまま
+  // 長押しは「目的地へ」で目的地を置く操作だけ。出発点はいつも現在地（#111）
   const onLongPress = useCallback(
     (position: LatLng) => {
-      if (routeMode === "destination") {
-        setGoal(position);
-        setGuide("goalSet");
-      } else {
-        longPress(position);
-      }
+      if (routeMode !== "destination") return;
+      setGoal(position);
+      setGuide("goalSet");
     },
-    [routeMode, longPress],
+    [routeMode],
   );
   // 消費カロリーの計算に使う体重（#89）
   const weight = useWeight();
