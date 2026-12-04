@@ -1,7 +1,7 @@
 /** 緯度・経度 */
 export type LatLng = { lat: number; lng: number };
 
-/** 出発点。source は現在地（current）か、タップ・長押しで指定（manual）か */
+/** 出発点。source は現在地（current）か、位置情報が使えないときにタップで指定（manual）か */
 export type StartPoint = {
   position: LatLng;
   source: "current" | "manual";
@@ -23,7 +23,6 @@ export type StartPointAction =
   | { type: "located"; position: LatLng }
   | { type: "locationFailed" }
   | { type: "mapTap"; position: LatLng }
-  | { type: "mapLongPress"; position: LatLng }
   | { type: "recenter" };
 
 export const initialStartPointState: StartPointState = {
@@ -65,12 +64,6 @@ export function startPointReducer(
     case "mapTap":
       // 位置情報が使えるときの通常のタップは、地図を動かすつもりの誤操作を防ぐため無視する
       if (state.locationStatus !== "unavailable") return state;
-      return {
-        ...state,
-        start: { position: action.position, source: "manual" },
-        showNotice: false,
-      };
-    case "mapLongPress":
       return {
         ...state,
         start: { position: action.position, source: "manual" },

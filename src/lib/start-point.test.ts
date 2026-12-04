@@ -58,44 +58,15 @@ describe("startPointReducer", () => {
     expect(state.start).toBeNull();
   });
 
-  it("現在地が取れていても、長押しした場所が出発点になる", () => {
-    const located = startPointReducer(initialStartPointState, {
-      type: "located",
-      position: HERE,
-    });
-    const state = startPointReducer(located, {
-      type: "mapLongPress",
-      position: TAPPED,
-    });
-    expect(state.start).toEqual({ position: TAPPED, source: "manual" });
-    expect(state.current).toEqual(HERE);
-  });
-
-  it("位置情報が使えないときも、長押しした場所が出発点になり、案内が消える", () => {
-    const failed = startPointReducer(initialStartPointState, {
-      type: "locationFailed",
-    });
-    const state = startPointReducer(failed, {
-      type: "mapLongPress",
-      position: TAPPED,
-    });
-    expect(state.start).toEqual({ position: TAPPED, source: "manual" });
-    expect(state.showNotice).toBe(false);
-  });
-
   it("現在地に戻ると、中心を現在地に移す依頼が新しく作られる（出発点は変えない）", () => {
     const located = startPointReducer(initialStartPointState, {
       type: "located",
       position: HERE,
     });
-    const moved = startPointReducer(located, {
-      type: "mapLongPress",
-      position: TAPPED,
-    });
-    const state = startPointReducer(moved, { type: "recenter" });
+    const state = startPointReducer(located, { type: "recenter" });
     expect(state.centerRequest?.position).toEqual(HERE);
     expect(state.centerRequest?.id).not.toBe(located.centerRequest?.id);
-    expect(state.start).toEqual({ position: TAPPED, source: "manual" });
+    expect(state.start).toEqual(located.start);
   });
 
   it("現在地がないときに現在地に戻っても、何も変わらない", () => {

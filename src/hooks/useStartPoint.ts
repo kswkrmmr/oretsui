@@ -8,7 +8,7 @@ import {
   type LatLng,
 } from "@/lib/start-point";
 
-/** 現在地を取得して出発点を決める。地図のタップ・長押しで出発点を変えられる */
+/** 現在地を取得して出発点を決める。位置情報が使えないときだけ、地図のタップで出発点を選べる（#111） */
 export function useStartPoint() {
   const [state, dispatch] = useReducer(
     startPointReducer,
@@ -41,10 +41,6 @@ export function useStartPoint() {
     (position: LatLng) => dispatch({ type: "mapTap", position }),
     [],
   );
-  const longPress = useCallback(
-    (position: LatLng) => dispatch({ type: "mapLongPress", position }),
-    [],
-  );
 
   const hasCurrent = state.current !== null;
   /** 現在地があれば中心を移し、なければ取得をやり直す */
@@ -53,5 +49,5 @@ export function useStartPoint() {
     else locate();
   }, [hasCurrent, locate]);
 
-  return { state, tap, longPress, recenter };
+  return { state, tap, recenter };
 }
