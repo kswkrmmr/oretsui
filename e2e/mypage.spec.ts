@@ -59,6 +59,19 @@ test("左上の「マイページ」で開き、記録がないと「まだ記�
   await expect(myPage(page)).toHaveCount(0);
 });
 
+test("マイページを開いている間はアプリ名の札が出ず、「閉じる」で地図に戻るとまた出る（#109）", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const title = page.getByRole("heading", { name: "俺についてこい" });
+  await expect(title).toBeVisible();
+  await openMyPage(page);
+  await expect(myPage(page)).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await page.getByRole("button", { name: "閉じる" }).click();
+  await expect(title).toBeVisible();
+});
+
 test("体重の欄はマイページにあり、条件のシートにはない", async ({ page }) => {
   await page.goto("/");
   await expect(
