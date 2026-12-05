@@ -72,6 +72,27 @@ test("マイページを開いている間はアプリ名の札が出ず、「�
   await expect(title).toBeVisible();
 });
 
+test("左上のボタンに「記録」の文字が見え、アプリ名の札と重ならず、押すとマイページが開く（#117）", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "マイページ" });
+  await expect(button.getByText("記録", { exact: true })).toBeVisible();
+  const box = (await button.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const title = (await page
+    .getByRole("heading", { name: "俺についてこい" })
+    .boundingBox())!;
+  const overlaps =
+    box.x < title.x + title.width &&
+    title.x < box.x + box.width &&
+    box.y < title.y + title.height &&
+    title.y < box.y + box.height;
+  expect(overlaps).toBe(false);
+  await button.click();
+  await expect(myPage(page)).toBeVisible();
+});
+
 test("体重の欄はマイページにあり、条件のシートにはない", async ({ page }) => {
   await page.goto("/");
   await expect(
