@@ -301,9 +301,10 @@ export function MapView({ apiKey }: Props) {
           {!walking && (
             <button
               type="button"
-              aria-label="マイページ"
+              // 何のボタンか一目で分かるよう「記録」の文字を付ける。読み上げの名前にも含める（#117）
+              aria-label="マイページ（記録）"
               onClick={() => setShowMyPage(true)}
-              className="absolute top-[max(0.5rem,env(safe-area-inset-top))] left-4 flex h-12 w-12 items-center justify-center rounded-full bg-white text-neutral-700 shadow-lg active:bg-neutral-100"
+              className="absolute top-[max(0.5rem,env(safe-area-inset-top))] left-4 flex h-12 items-center justify-center gap-1 rounded-full bg-white pr-4 pl-3 text-neutral-700 shadow-lg active:bg-neutral-100"
             >
               <svg
                 aria-hidden="true"
@@ -316,6 +317,9 @@ export function MapView({ apiKey }: Props) {
                 <circle cx="12" cy="8" r="4" />
                 <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
               </svg>
+              <span aria-hidden="true" className="text-sm font-bold">
+                記録
+              </span>
             </button>
           )}
           {showMyPage && !walking && (
